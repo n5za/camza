@@ -109,8 +109,15 @@ export default function App() {
 
   const handleSetHardwareControl = async (control, value) => {
     if (selectedDevice && window.camzaAPI?.setV4L2HardwareControl) {
-      await window.camzaAPI.setV4L2HardwareControl({ devicePath: selectedDevice, control, value });
-      fetchHardwareControls(selectedDevice);
+      const result = await window.camzaAPI.setV4L2HardwareControl({ devicePath: selectedDevice, control, value });
+      if (!result?.success) {
+        addToast(result?.error || 'Camera could not apply that setting.', 'warning');
+        return;
+      }
+      setHardwareControls(previous => previous.map(item => item.key === control ? { ...item, value: Number(value) } : item));
+      if (['white_balance_automatic', 'auto_exposure'].includes(control)) {
+        fetchHardwareControls(selectedDevice);
+      }
     }
   };
 
@@ -129,7 +136,7 @@ export default function App() {
       await window.camzaAPI.setV4L2HardwareControl({ devicePath: selectedDevice, control: 'gamma', value: 130 });
       fetchHardwareControls(selectedDevice);
     }
-    addToast('Anti-Blowout Fix Applied!', 'success');
+    addToast('Exposure balance applied.', 'success');
   };
 
   // ── Pro Enhancer Toggle ──────────────────────────────────
@@ -139,11 +146,11 @@ export default function App() {
       if (next) {
         setFilterId('pro_clean');
         setManualControls(c => ({ ...c, sharpness: 45, ringLight: 25, contrast: 15, saturation: 10, isProEnhancerActive: true }));
-        addToast('Pro HD Camera Enhancer Activated ✨', 'success');
+        addToast('Software image enhancement enabled.', 'success');
       } else {
         setFilterId('normal');
         setManualControls(c => ({ ...c, sharpness: 0, ringLight: 0, contrast: 0, saturation: 0, hdrAntiBlowout: false, isProEnhancerActive: false }));
-        addToast('Pro HD Enhancer Deactivated', 'info');
+        addToast('Software image enhancement disabled.', 'info');
       }
       return next;
     });
@@ -154,7 +161,7 @@ export default function App() {
     setIsProEnhancerActive(true);
     setFilterId('pro_clean');
     setManualControls({ brightness: 5, contrast: 20, saturation: 15, sharpness: 50, ringLight: 30, hdrAntiBlowout: false, isProEnhancerActive: true });
-    addToast('Auto HD Clean & Sharpness Boost Applied! 🪄', 'success');
+    addToast('Gentle image adjustments applied.', 'success');
   };
 
   // ── Device Discovery ─────────────────────────────────────

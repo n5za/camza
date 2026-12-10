@@ -1,12 +1,13 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, protocol, net } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import util from 'util';
 import fs from 'fs';
 import os from 'os';
 
 const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -200,34 +201,41 @@ ipcMain.handle('v4l2:getCapabilities', async (event, devicePath) => {
 
 // 3. Direct Linux Hardware Sensor Controls (V4L2 Master)
 ipcMain.handle('v4l2:getHardwareControls', async (event, devicePath) => {
-  if (!devicePath) return { success: false, controls: [] };
+  if (typeof devicePath !== 'string' || !/^\/dev\/video\d+$/.test(devicePath)) {
+    return { success: false, error: 'Invalid camera device.', controls: [] };
+  }
   try {
-    const { stdout } = await execPromise(`v4l2-ctl -l -d ${devicePath}`);
+    const { stdout } = await execFilePromise('v4l2-ctl', ['--list-ctrls-menus', '-d', devicePath], { timeout: 5000 });
     const lines = stdout.split('\n');
     const controls = [];
+    let current = null;
 
     for (let line of lines) {
-      const match = line.match(/^\s*([a-zA-Z0-9_]+)\s+0x[0-9a-f]+\s+\(([a-z]+)\)\s*:(.*)$/i);
+      const match = line.match(/^\s*([a-zA-Z0-9_]+)\s+0x[0-9a-f]+\s+\(([a-z0-9_]+)\)\s*:(.*)$/i);
       if (match) {
-        const key = match[1].trim();
-        const type = match[2].trim();
-        const rest = match[3].trim();
-
-        const minMatch = rest.match(/min=(-?\d+)/);
-        const maxMatch = rest.match(/max=(-?\d+)/);
-        const valMatch = rest.match(/value=(-?\d+)/);
-
-        if (valMatch) {
-          controls.push({
-            key,
-            type,
-            min: minMatch ? parseInt(minMatch[1], 10) : 0,
-            max: maxMatch ? parseInt(maxMatch[1], 10) : 255,
-            value: parseInt(valMatch[1], 10)
-          });
-        }
+        if (current && !current.key.startsWith('region_of_interest_')) controls.push(current);
+        const [, key, type, rest] = match;
+        const readNumber = name => {
+          const found = rest.match(new RegExp(`(?:^|\\s)${name}=(-?\\d+)`));
+          return found ? Number(found[1]) : null;
+        };
+        current = {
+          key,
+          type,
+          min: readNumber('min'),
+          max: readNumber('max'),
+          step: readNumber('step') || 1,
+          default: readNumber('default'),
+          value: readNumber('value'),
+          inactive: /flags=.*\binactive\b/.test(rest),
+          menu: []
+        };
+      } else if (current?.type === 'menu' || current?.type === 'integer_menu') {
+        const option = line.match(/^\s+(\d+):\s+(.+?)\s*$/);
+        if (option) current.menu.push({ value: Number(option[1]), label: option[2] });
       }
     }
+    if (current && !current.key.startsWith('region_of_interest_')) controls.push(current);
     return { success: true, controls };
   } catch (err) {
     return { success: false, error: err.message, controls: [] };
@@ -235,9 +243,21 @@ ipcMain.handle('v4l2:getHardwareControls', async (event, devicePath) => {
 });
 
 ipcMain.handle('v4l2:setHardwareControl', async (event, { devicePath, control, value }) => {
-  if (!devicePath || !control) return { success: false };
+  if (typeof devicePath !== 'string' || !/^\/dev\/video\d+$/.test(devicePath)
+      || typeof control !== 'string' || !/^[a-zA-Z0-9_]+$/.test(control)
+      || !Number.isSafeInteger(Number(value))) {
+    return { success: false, error: 'Invalid camera setting.' };
+  }
   try {
-    await execPromise(`v4l2-ctl -c ${control}=${value} -d ${devicePath}`);
+    const available = await execFilePromise('v4l2-ctl', ['--list-ctrls-menus', '-d', devicePath], { timeout: 5000 });
+    const line = available.stdout.split('\n').find(row => new RegExp(`^\\s*${control}\\s+0x`).test(row));
+    if (!line) return { success: false, error: 'This control is not available on the selected camera.' };
+    const bounds = line.match(/min=(-?\d+).*max=(-?\d+)/);
+    const nextValue = Number(value);
+    if (bounds && (nextValue < Number(bounds[1]) || nextValue > Number(bounds[2]))) {
+      return { success: false, error: 'Value is outside this camera control range.' };
+    }
+    await execFilePromise('v4l2-ctl', ['-c', `${control}=${nextValue}`, '-d', devicePath], { timeout: 5000 });
     return { success: true };
   } catch (err) {
     console.warn(`v4l2 set control failed (${control}=${value}):`, err.message);

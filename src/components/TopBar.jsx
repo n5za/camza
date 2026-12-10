@@ -97,10 +97,10 @@ export default function TopBar({
         <button
           className={`pro-badge ${isProEnhancerActive ? 'active' : ''}`}
           onClick={onToggleProEnhancer}
-          title="Toggle Pro HD Camera Enhancer"
+          title="Toggle software image enhancement"
         >
           <Wand2 size={13} />
-          {isProEnhancerActive ? 'Pro HD ✓' : 'Pro HD'}
+          {isProEnhancerActive ? 'Enhanced' : 'Enhance'}
         </button>
       </div>
 

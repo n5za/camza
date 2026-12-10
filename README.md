@@ -4,7 +4,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux-blue.svg)](#)
 [![Built with](https://img.shields.io/badge/built%20with-Electron%20%2B%20React%20%2B%20WebGL-00e5ff.svg)](#)
 
-Camza is a feature-rich, high-performance desktop camera application for Linux, built with Electron, React, Vite, and WebGL. It provides a stunning glassmorphism interface and powerful real-time hardware/software enhancements designed to make even low-quality 10MB webcams look like high-end 50MB professional cameras! ✨
+Camza is a desktop camera application for Linux, built with Electron, React, Vite, and WebGL. It combines live photo and video capture, software image adjustments, and the hardware controls exposed by each camera through Video4Linux2 (V4L2). Software adjustments can improve the preview, but cannot increase a camera's sensor resolution.
 
 ![Camza Logo](./logo.png)
 
@@ -84,7 +84,8 @@ curl -fsSL https://raw.githubusercontent.com/n5za/camza/main/uninstall.sh | bash
 - **Burst Mode**: Rapid-fire capture 5 photos in quick succession with a single click.
 - **Smart Auto-Saving**: Automatically detects and saves your photos and videos directly into `~/Pictures/Camza` and `~/Videos/Camza`.
 - **Premium Dark Glass UI**: Modern aesthetic with floating controls, micro-animations, and live filter previews.
-- **Full Hardware Control**: Change manual sliders for brightness, contrast, saturation, and native V4L2 sensor controls.
+- **Camera Controls**: Browse the V4L2 controls exposed by the selected camera, grouped by light, color, image detail, and other settings. Sliders, switches, and menu controls are available when the hardware supports them; automatic modes clearly disable dependent manual settings.
+- **Camera Friendly Presets**: Use exposure balancing for bright backgrounds or apply gentle software adjustments, then fine-tune individual hardware controls.
 
 ## Keyboard Shortcuts ⌨️
 - `Space`: Take a Photo / Burst Capture
